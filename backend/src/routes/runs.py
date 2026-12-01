@@ -24,7 +24,10 @@ def submit(body: RunCreate, current: Actor = Depends(can_write)):
     input_id = str(body.input_id)
     if read_batch(input_id) is None:
         raise HTTPException(404, "Input batch not found")
-    return enqueue(input_id, current.email)
+    run = enqueue(input_id, current.email)
+    if run is None:
+        raise HTTPException(409, "No lock method is in use")
+    return run
 
 
 def require_run(run_id: UUID):

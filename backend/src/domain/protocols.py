@@ -1,11 +1,10 @@
 from sqlalchemy import text
 
+from .strategy import StrategyDefinition
 
-ISOLATION = {"rr_range": "REPEATABLE READ", "rc_range": "READ COMMITTED", "rr_point": "REPEATABLE READ"}
 
-
-def lock_existing(connection, table, protocol, left, right):
-    predicate = "ticket = :left" if protocol == "rr_point" else "ticket BETWEEN :left AND :right"
+def lock_existing(connection, table, definition: StrategyDefinition, protocol, left, right):
+    predicate = "ticket = :left" if definition.predicate(protocol) == "point" else "ticket BETWEEN :left AND :right"
     command = text(
         f"SELECT ticket FROM {table} FORCE INDEX (PRIMARY) WHERE {predicate} ORDER BY ticket FOR UPDATE"
     )

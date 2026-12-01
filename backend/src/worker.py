@@ -4,6 +4,7 @@ import threading
 
 from src.database import cache, worker_key
 from src.services.execution import execute_next
+from src.services.trials import execute_next as execute_trial
 
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,12 @@ def main():
     try:
         while not stopping.is_set():
             try:
-                active = execute_next()
+                active = execute_trial()
+            except Exception:
+                logger.exception("Retrying trial loop after service error")
+                active = False
+            try:
+                active = execute_next() or active
             except Exception:
                 logger.exception("Retrying execution loop after service error")
                 active = False

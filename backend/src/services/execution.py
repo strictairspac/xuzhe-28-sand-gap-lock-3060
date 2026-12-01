@@ -3,8 +3,10 @@ import logging
 from src.database import engine
 from src.domain.engine import compute
 from src.domain.inputs import Payload
+from src.domain.strategy import definition_of
 from src.encoding import canonical
 from src.repositories.runs import claim_next, finish
+from src.repositories.strategies import get_strategy
 
 
 logger = logging.getLogger(__name__)
@@ -14,9 +16,12 @@ def execute_next() -> bool:
     claimed = claim_next()
     if claimed is None:
         return False
-    run_id, claim, actor, payload = claimed
+    run_id, claim, actor, payload, strategy_id = claimed
     try:
-        evidence = compute(Payload.model_validate(payload), engine)
+        strategy = get_strategy(strategy_id)
+        if strategy is None:
+            raise LookupError(f"Pinned lock method {strategy_id} is missing")
+        evidence = compute(Payload.model_validate(payload), engine, definition_of(strategy["definition"]))
         canonical(evidence)
     except Exception:
         logger.exception("Domain calculation failed for run %s", run_id)

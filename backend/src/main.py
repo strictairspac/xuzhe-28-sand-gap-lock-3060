@@ -10,7 +10,8 @@ from src.database import engine
 from src.domain.spec import TITLE
 from src.http_support import database_error, request_metadata
 from src.models import metadata
-from src.routes import auth, batches, runs, system
+from src.repositories.strategies import ensure_baseline
+from src.routes import auth, batches, runs, strategies, system
 
 
 @asynccontextmanager
@@ -21,6 +22,7 @@ async def lifespan(_app):
             seed()
         except Exception:
             logging.getLogger(__name__).exception("Could not install demo data")
+    ensure_baseline()
     yield
     engine.dispose()
 
@@ -28,5 +30,5 @@ async def lifespan(_app):
 app = FastAPI(title=TITLE, lifespan=lifespan, docs_url=None, redoc_url=None)
 app.middleware("http")(request_metadata)
 app.add_exception_handler(SQLAlchemyError, database_error)
-for section in (system, auth, batches, runs):
+for section in (system, auth, batches, runs, strategies):
     app.include_router(section.router)

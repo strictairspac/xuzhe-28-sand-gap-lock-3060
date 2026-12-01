@@ -1,21 +1,27 @@
 from sqlalchemy import and_, or_, select
 
-from src.constants import Action, LEASE_MS, MAX_ATTEMPTS, Status
+from src.constants import Action, LEASE_MS, MAX_ATTEMPTS, StrategyStatus, Status
 from src.database import engine
 from src.encoding import checksum, new_id, now_ms
-from src.models import inputs, results, runs
+from src.models import inputs, results, runs, strategies
 from src.repositories.audit import record
+from src.repositories.strategies import switch_guard
 
 
 public = [column for column in runs.c if column.name not in {"claim", "lease_at_ms"}]
 
 
 def enqueue(batch_id: str, actor: str):
-    row = {
-        "id": new_id(), "input_id": batch_id, "actor": actor,
-        "status": Status.QUEUED, "attempts": 0, "created_at_ms": now_ms(),
-    }
-    with engine.begin() as connection:
+    with switch_guard() as connection:
+        strategy_id = connection.execute(
+            select(strategies.c.id).where(strategies.c.status == StrategyStatus.APPROVED)
+        ).scalar_one_or_none()
+        if strategy_id is None:
+            return None
+        row = {
+            "id": new_id(), "input_id": batch_id, "strategy_id": strategy_id, "actor": actor,
+            "status": Status.QUEUED, "attempts": 0, "created_at_ms": now_ms(),
+        }
         connection.execute(runs.insert().values(**row))
         record(connection, actor, Action.QUEUE, row["id"])
     return row
@@ -44,7 +50,7 @@ def claim_next():
             status=Status.RUNNING, attempts=row["attempts"] + 1, claim=claim, lease_at_ms=now + LEASE_MS,
         ))
         payload = connection.execute(select(inputs.c.payload).where(inputs.c.id == row["input_id"])).scalar_one()
-        return row["id"], claim, row["actor"], payload
+        return row["id"], claim, row["actor"], payload, row["strategy_id"]
 
 
 def finish(run_id: str, claim: str, actor: str, evidence=None, error=None) -> bool:
